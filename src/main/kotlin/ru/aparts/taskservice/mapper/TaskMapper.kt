@@ -15,15 +15,4 @@ object TaskMapper {
             updatedAt = task.updatedAt
         )
     }
-
-    fun toModel(taskResponse: TaskResponse): Task {
-        return Task(
-            id = taskResponse.id,
-            title = taskResponse.title,
-            description = taskResponse.description,
-            status = taskResponse.status,
-            createdAt = taskResponse.createdAt,
-            updatedAt = taskResponse.updatedAt
-        )
-    }
 }

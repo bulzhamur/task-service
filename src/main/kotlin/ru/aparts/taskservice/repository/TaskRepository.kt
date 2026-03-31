@@ -11,7 +11,7 @@ import java.sql.ResultSet
 import java.time.OffsetDateTime
 
 @Component
-open class TaskRepository(@Qualifier("myJdbcTemplate") private val jdbcTemplate: JdbcTemplate) {
+open class TaskRepository(private val jdbcTemplate: JdbcTemplate) {
 
     private val rowMapper = RowMapper<Task> { rs: ResultSet, _: Int ->
         Task(
@@ -109,7 +109,7 @@ open class TaskRepository(@Qualifier("myJdbcTemplate") private val jdbcTemplate:
         return deletedCount > 0
     }
 
-    fun count(status: TaskStatus?): Long {
+    fun count(status: TaskStatus?): Long? {
         val sql = if (status != null) "SELECT COUNT(*) FROM tasks WHERE status = ?" else "SELECT COUNT(*) FROM tasks"
         return if (status != null) {
             jdbcTemplate.queryForObject(sql, Long::class.java, status.name)

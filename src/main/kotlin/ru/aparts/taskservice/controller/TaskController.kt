@@ -62,7 +62,7 @@ class TaskController(private val taskService: TaskService) {
         @PathVariable id: Long,
         @Valid @RequestBody request: UpdateTaskRequest
     ): Mono<ResponseEntity<TaskResponse>> {
-        val task = ru.aparts.taskservice.model.Task(
+        val task = Task(
             id = id,
             title = request.title,
             description = request.description,

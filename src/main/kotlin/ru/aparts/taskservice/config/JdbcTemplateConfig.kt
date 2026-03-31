@@ -10,7 +10,6 @@ import javax.sql.DataSource
 open class JdbcTemplateConfig(private val dataSource: DataSource) {
 
     @Bean
-    @Qualifier("myJdbcTemplate")
     open fun jdbcTemplate(): JdbcTemplate {
         return JdbcTemplate(dataSource)
     }
