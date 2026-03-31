@@ -2,7 +2,7 @@
 
 CREATE TABLE tasks (
     id BIGSERIAL PRIMARY KEY,
-    title VARCHAR(255) NOT NULL,
+    title TEXT NOT NULL,
     description TEXT,
     status VARCHAR(50) NOT NULL DEFAULT 'NEW',
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),

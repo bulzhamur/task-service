@@ -1,18 +1,20 @@
 package ru.aparts.taskservice.repository
 
+import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.jdbc.core.JdbcTemplate
-import org.springframework.jdbc.core.simple.JdbcClient
-import org.springframework.stereotype.Repository
+import org.springframework.jdbc.core.PreparedStatementSetter
+import org.springframework.jdbc.core.RowMapper
+import org.springframework.stereotype.Component
 import ru.aparts.taskservice.model.Task
 import ru.aparts.taskservice.model.TaskStatus
 import java.sql.ResultSet
 import java.time.OffsetDateTime
 
-@Repository
-class TaskRepository(private val jdbcTemplate: JdbcTemplate) {
+@Component
+open class TaskRepository(@Qualifier("myJdbcTemplate") private val jdbcTemplate: JdbcTemplate) {
 
-    private fun mapRow(rs: ResultSet, rowNum: Int): Task {
-        return Task(
+    private val rowMapper = RowMapper<Task> { rs: ResultSet, _: Int ->
+        Task(
             id = rs.getLong("id"),
             title = rs.getString("title"),
             description = rs.getString("description"),
@@ -24,95 +26,95 @@ class TaskRepository(private val jdbcTemplate: JdbcTemplate) {
 
     fun findAll(page: Int, size: Int, status: TaskStatus?): List<Task> {
         val sql = StringBuilder("SELECT id, title, description, status, created_at, updated_at FROM tasks")
-        val params = mutableListOf<Any>()
 
         if (status != null) {
             sql.append(" WHERE status = ?")
-            params.add(status.name)
         }
 
         sql.append(" ORDER BY created_at DESC LIMIT ? OFFSET ?")
-        params.add(size)
-        params.add(page * size)
 
-        return jdbcTemplate.query(sql.toString())
-            .params(params)
-            .query { rs, rowNum -> mapRow(rs, rowNum) }
-            .list()
+        return jdbcTemplate.query(
+            sql.toString(), PreparedStatementSetter { ps ->
+                var paramIndex = 1
+                if (status != null) {
+                    ps.setString(paramIndex++, status.name)
+                }
+                ps.setInt(paramIndex++, size)
+                ps.setInt(paramIndex++, page * size)
+            },
+            rowMapper
+        )
     }
 
     fun findById(id: Long): Task? {
-        return jdbcTemplate.sql("SELECT id, title, description, status, created_at, updated_at FROM tasks WHERE id = ?")
-            .param(id)
-            .query { rs, _ -> mapRow(rs, 0) }
-            .optional()
-            .orElse(null)
+        return jdbcTemplate.query(
+            "SELECT id, title, description, status, created_at, updated_at FROM tasks WHERE id = ?",
+            rowMapper,
+            id
+        ).firstOrNull()
     }
 
     fun save(task: Task): Task {
-        val id = jdbcTemplate.sql(
-            """
+        val sql = """
             INSERT INTO tasks (title, description, status, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?)
             RETURNING id
-            """.trimIndent()
-        )
-            .param(task.title)
-            .param(task.description)
-            .param(task.status.name)
-            .param(task.createdAt)
-            .param(task.updatedAt)
-            .query(Long::class.java)
-            .single()
+        """.trimIndent()
 
-        return task.copy(id = id)
+        val id = jdbcTemplate.queryForObject(
+            sql,
+            Long::class.java,
+            task.title,
+            task.description,
+            task.status.name,
+            task.createdAt,
+            task.updatedAt
+        )
+
+        return task.copy(id = id!!)
     }
 
     fun update(task: Task): Task? {
         val now = OffsetDateTime.now()
-        val updatedCount = jdbcTemplate.sql(
+        val updatedCount = jdbcTemplate.update(
             """
-            UPDATE tasks 
+            UPDATE tasks
             SET title = ?, description = ?, status = ?, updated_at = ?
             WHERE id = ?
-            """.trimIndent()
+            """.trimIndent(),
+            task.title,
+            task.description,
+            task.status.name,
+            now,
+            task.id
         )
-            .param(task.title)
-            .param(task.description)
-            .param(task.status.name)
-            .param(now)
-            .param(task.id)
-            .update()
 
         return if (updatedCount > 0) task.copy(updatedAt = now) else null
     }
 
     fun updateStatus(id: Long, status: TaskStatus): Task? {
         val now = OffsetDateTime.now()
-        val updatedCount = jdbcTemplate.sql(
-            "UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?"
+        val updatedCount = jdbcTemplate.update(
+            "UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?",
+            status.name,
+            now,
+            id
         )
-            .param(status.name)
-            .param(now)
-            .param(id)
-            .update()
 
         return if (updatedCount > 0) findById(id) else null
     }
 
     fun deleteById(id: Long): Boolean {
-        val deletedCount = jdbcTemplate.sql("DELETE FROM tasks WHERE id = ?")
-            .param(id)
-            .update()
+        val deletedCount = jdbcTemplate.update("DELETE FROM tasks WHERE id = ?", id)
         return deletedCount > 0
     }
 
     fun count(status: TaskStatus?): Long {
         val sql = if (status != null) "SELECT COUNT(*) FROM tasks WHERE status = ?" else "SELECT COUNT(*) FROM tasks"
         return if (status != null) {
-            jdbcTemplate.sql(sql).param(status.name).query(Long::class.java).single()
+            jdbcTemplate.queryForObject(sql, Long::class.java, status.name)
         } else {
-            jdbcTemplate.sql(sql).query(Long::class.java).single()
+            jdbcTemplate.queryForObject(sql, Long::class.java)
         }
     }
 }
